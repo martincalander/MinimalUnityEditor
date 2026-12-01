@@ -17,7 +17,8 @@ All notable changes to this package are documented in this file.
 - Add **Hide Help Button** and **Hide Preset Button** under **Preferences >
   Minimal Editor > Unity Editor** to hide the **?** reference button and the
   preset button from Inspector headers, separately or together. Both are off
-  by default.
+  by default. They also work on Unity 7000.0.0a23, which keeps a separate list
+  of header buttons for each inspected type.
 - Add **Quit Automated Editor** under **Preferences > Minimal Editor > Unity
   Editor**, on by default and active on Unity 7 and newer. An Editor launched
   with `-automated` cancels the Save Scene prompt and so refuses to quit while

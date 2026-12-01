@@ -2,12 +2,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using UnityEditor;
 
 namespace MinimalEditor.Editor
 {
-    // Removes Unity's help and preset buttons from Inspector headers by editing the shared list of
-    // header item callbacks that Unity fills the first time it draws an Inspector header.
+    // Removes Unity's help and preset buttons from Inspector headers by editing the lists of header item
+    // callbacks that Unity fills while it draws Inspector headers. Earlier Editors share one list. Unity
+    // 7000.0.0a23 keeps one list per inspected type and creates each list the first time it draws that type.
     // Editor configuration persists across Play Mode sessions.
 #if UNITY_6000_5_OR_NEWER
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -24,9 +26,25 @@ namespace MinimalEditor.Editor
             Preset
         }
 
+        readonly struct Removal
+        {
+            internal readonly Button Button;
+            internal readonly IList List;
+            internal readonly Delegate Callback;
+
+            internal Removal(Button button, IList list, Delegate callback)
+            {
+                Button = button;
+                List = list;
+                Callback = callback;
+            }
+        }
+
         static readonly Assembly EditorAssembly = typeof(UnityEditor.Editor).Assembly;
         static readonly FieldInfo HeaderItemsField =
             typeof(EditorGUIUtility).GetField("s_EditorHeaderItemsMethods", AnyStatic);
+        static readonly FieldInfo HeaderItemsByTypeField =
+            typeof(EditorGUIUtility).GetField("s_EditorHeaderItemsByTargetType", AnyStatic);
         static readonly Type HeaderItemAttributeType = EditorAssembly.GetType("UnityEditor.EditorHeaderItemAttribute");
         // The preset button lives in a separate Editor module, so both are found through Unity's attribute scan.
         static readonly MethodInfo HelpMethod = FindHeaderItem("UnityEditor.EditorGUI", "HelpIconButton");
@@ -34,13 +52,15 @@ namespace MinimalEditor.Editor
         static readonly MethodInfo RepaintAllInspectorsMethod =
             EditorAssembly.GetType("UnityEditor.InspectorWindow")?.GetMethod("RepaintAllInspectors", AnyStatic);
 
-        // Callbacks removed by this hider, so they can be put back in Unity's order.
-        static readonly Dictionary<Button, Delegate> s_Removed = new Dictionary<Button, Delegate>();
-        static bool s_WaitingForList;
+        // Callbacks removed by this hider and the list each came from, so they can be put back in Unity's order.
+        static readonly List<Removal> s_Removed = new List<Removal>();
+        static bool s_Active;
+        static int s_KnownListCount = -1;
         static double s_LastPollTimestamp;
 
-        internal static bool IsSupported => HeaderItemsField != null &&
-                                            typeof(IList).IsAssignableFrom(HeaderItemsField.FieldType);
+        internal static bool IsSupported =>
+            HeaderItemsField != null && typeof(IList).IsAssignableFrom(HeaderItemsField.FieldType) ||
+            HeaderItemsByTypeField != null && typeof(IDictionary).IsAssignableFrom(HeaderItemsByTypeField.FieldType);
 
         internal static bool IsButtonSupported(Button button) => IsSupported && GetMethod(button) != null;
 
@@ -51,8 +71,8 @@ namespace MinimalEditor.Editor
 #endif
         static void Initialize()
         {
-            EditorApplication.update -= PollFallback;
-            EditorApplication.update += PollFallback;
+            EditorApplication.update -= Poll;
+            EditorApplication.update += Poll;
 #if !UNITY_6000_5_OR_NEWER
             AssemblyReloadEvents.beforeAssemblyReload -= Shutdown;
             AssemblyReloadEvents.beforeAssemblyReload += Shutdown;
@@ -65,16 +85,16 @@ namespace MinimalEditor.Editor
 #endif
         static void Shutdown()
         {
-            EditorApplication.update -= PollFallback;
-            EditorApplication.update -= WaitForList;
+            EditorApplication.update -= Poll;
 #if !UNITY_6000_5_OR_NEWER
             AssemblyReloadEvents.beforeAssemblyReload -= Shutdown;
 #endif
-            // Unity's list belongs to the Editor. Put back what this code removed before it unloads.
+            // Unity's lists belong to the Editor. Put back what this code removed before it unloads.
             Restore(Button.Help);
             Restore(Button.Preset);
             s_Removed.Clear();
-            s_WaitingForList = false;
+            s_Active = false;
+            s_KnownListCount = -1;
             s_LastPollTimestamp = 0d;
         }
 
@@ -104,26 +124,28 @@ namespace MinimalEditor.Editor
         {
             if (!IsSupported) return;
 
-            var changed = ApplyButton(Button.Help, HideHelp);
-            changed |= ApplyButton(Button.Preset, HidePreset);
+            var hideHelp = HideHelp;
+            var hidePreset = HidePreset;
+            s_Active = hideHelp || hidePreset;
+            var changed = ApplyButton(Button.Help, hideHelp);
+            changed |= ApplyButton(Button.Preset, hidePreset);
+            s_KnownListCount = CountLists();
             if (changed) RepaintInspectors();
         }
 
-        static void PollFallback()
+        static void Poll()
         {
+            // Unity fills header item lists lazily while drawing Inspector headers, so check for new lists each update.
+            if (s_Active && CountLists() != s_KnownListCount)
+            {
+                Apply();
+                return;
+            }
+
             if (EditorApplication.timeSinceStartup - s_LastPollTimestamp < FallbackPollIntervalSeconds) return;
             s_LastPollTimestamp = EditorApplication.timeSinceStartup;
             if (HideHelp || HidePreset)
                 Apply();
-        }
-
-        // Unity fills the list lazily while drawing the first Inspector header after a reload.
-        static void WaitForList()
-        {
-            if (GetList() == null) return;
-            EditorApplication.update -= WaitForList;
-            s_WaitingForList = false;
-            Apply();
         }
 
         static bool ApplyButton(Button button, bool hide)
@@ -136,35 +158,18 @@ namespace MinimalEditor.Editor
             var method = GetMethod(button);
             if (method == null) return false;
 
-            IList list;
-            try
-            {
-                list = GetList();
-            }
-            catch
-            {
-                return false;
-            }
-
-            if (list == null)
-            {
-                if (!s_WaitingForList)
-                {
-                    s_WaitingForList = true;
-                    EditorApplication.update += WaitForList;
-                }
-                return false;
-            }
-
             var changed = false;
             try
             {
-                for (var i = list.Count - 1; i >= 0; i--)
+                foreach (var list in GetLists())
                 {
-                    if (!(list[i] is Delegate callback) || callback.Method != method) continue;
-                    list.RemoveAt(i);
-                    s_Removed[button] = callback;
-                    changed = true;
+                    for (var i = list.Count - 1; i >= 0; i--)
+                    {
+                        if (!(list[i] is Delegate callback) || GetCallbackMethod(callback) != method) continue;
+                        list.RemoveAt(i);
+                        s_Removed.Add(new Removal(button, list, callback));
+                        changed = true;
+                    }
                 }
             }
             catch
@@ -176,26 +181,33 @@ namespace MinimalEditor.Editor
 
         static bool Restore(Button button)
         {
-            if (!s_Removed.TryGetValue(button, out var callback)) return false;
-            s_Removed.Remove(button);
+            var changed = false;
+            for (var i = s_Removed.Count - 1; i >= 0; i--)
+            {
+                var removal = s_Removed[i];
+                if (removal.Button != button) continue;
+                s_Removed.RemoveAt(i);
+                changed |= Insert(removal.List, removal.Callback);
+            }
+            return changed;
+        }
 
+        static bool Insert(IList list, Delegate callback)
+        {
             try
             {
-                // A null list is rebuilt by Unity with every callback, so nothing needs restoring.
-                var list = GetList();
-                if (list == null) return false;
-
+                var method = GetCallbackMethod(callback);
                 foreach (var item in list)
                 {
-                    if (item is Delegate existing && existing.Method == callback.Method)
+                    if (GetCallbackMethod(item) == method)
                         return false;
                 }
 
-                var order = GetCallbackOrder(callback.Method);
+                var order = GetCallbackOrder(method);
                 var index = list.Count;
                 for (var i = 0; i < list.Count; i++)
                 {
-                    if (list[i] is Delegate existing && GetCallbackOrder(existing.Method) > order)
+                    if (GetCallbackOrder(GetCallbackMethod(list[i])) > order)
                     {
                         index = i;
                         break;
@@ -228,9 +240,52 @@ namespace MinimalEditor.Editor
             return null;
         }
 
-        static IList GetList()
+        static List<IList> GetLists()
         {
-            return HeaderItemsField?.GetValue(null) as IList;
+            var lists = new List<IList>();
+            if (HeaderItemsField?.GetValue(null) is IList list)
+                lists.Add(list);
+            if (HeaderItemsByTypeField?.GetValue(null) is IDictionary listsByType)
+            {
+                foreach (var value in listsByType.Values)
+                {
+                    if (value is IList typeList)
+                        lists.Add(typeList);
+                }
+            }
+            return lists;
+        }
+
+        static int CountLists()
+        {
+            try
+            {
+                var count = HeaderItemsField?.GetValue(null) is IList ? 1 : 0;
+                if (HeaderItemsByTypeField?.GetValue(null) is IDictionary listsByType)
+                    count += listsByType.Count;
+                return count;
+            }
+            catch
+            {
+                return -1;
+            }
+        }
+
+        // Unity 7000.0.0a23 wraps header items that use the older signature in a compiler-generated closure
+        // that keeps the original delegate.
+        static MethodInfo GetCallbackMethod(object item)
+        {
+            if (!(item is Delegate callback)) return null;
+            var target = callback.Target;
+            if (target == null || !target.GetType().IsDefined(typeof(CompilerGeneratedAttribute), false))
+                return callback.Method;
+
+            foreach (var field in target.GetType().GetFields(AnyInstance))
+            {
+                if (typeof(Delegate).IsAssignableFrom(field.FieldType) && field.GetValue(target) is Delegate original)
+                    return original.Method;
+            }
+            return callback.Method;
         }
 
         static MethodInfo GetMethod(Button button)
@@ -240,7 +295,7 @@ namespace MinimalEditor.Editor
 
         static int GetCallbackOrder(MethodInfo method)
         {
-            if (HeaderItemAttributeType == null) return 0;
+            if (HeaderItemAttributeType == null || method == null) return 0;
             var attribute = method.GetCustomAttribute(HeaderItemAttributeType);
             if (attribute == null) return 0;
             var property = HeaderItemAttributeType.GetProperty("callbackOrder", AnyInstance);

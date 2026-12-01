@@ -86,3 +86,6 @@ node_modules/
 # it even when a developer's global ignore file treats editor backup files as `*~`.
 !Documentation~/
 !Documentation~/**
+
+# Unity 7 MSBuild project files generated next to assembly definitions
+*.gen.props

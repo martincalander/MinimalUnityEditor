@@ -258,6 +258,9 @@ namespace MinimalEditor.Tests.Editor.Console
         [UnityTest]
         public IEnumerator ConsoleChanges_InvalidateSnapshotsThroughUnityNotification()
         {
+            // Unity raises the notification only while a Console window exists, which batch mode lacks.
+            var consoleWindowType = typeof(EditorWindow).Assembly.GetType("UnityEditor.ConsoleWindow");
+            Assume.That(Resources.FindObjectsOfTypeAll(consoleWindowType), Is.Not.Empty, "The test needs an open Console window.");
             var version = typeof(ConsoleLogFilterInstaller).GetField("s_consoleChangeVersion", BindingFlags.Static | BindingFlags.NonPublic);
             var before = (int)version.GetValue(null);
             Debug.Log("Minimal Editor Console change notification test");

@@ -168,8 +168,8 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
         [Test]
         public void InspectorHeaderButtonsHider_HidesHelpAndPresetIndividually_AndRestoresUnityOrder()
         {
-            var listField = typeof(EditorGUIUtility).GetField("s_EditorHeaderItemsMethods", AnyStatic);
-            Assert.That(listField, Is.Not.Null, "Unity's Inspector header item list must remain reachable.");
+            Assert.That(InspectorHeaderButtonsHider.IsSupported, Is.True,
+                "Unity's Inspector header item list must remain reachable.");
             var help = typeof(EditorGUI).GetMethod("HelpIconButton", AnyStatic);
             var preset = FindPresetButton();
             Assert.That(help, Is.Not.Null, "EditorGUI.HelpIconButton must exist for the help button toggle.");
@@ -181,25 +181,34 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
             {
                 InspectorHeaderButtonsHider.HideHelp = false;
                 InspectorHeaderButtonsHider.HidePreset = false;
-                EnsureHeaderItemsFilled(listField);
-                var original = Methods(listField);
+                var list = HeaderItems(typeof(UnityEngine.Transform));
+                var original = Methods(list);
                 Assert.That(original, Has.Member(help));
                 Assert.That(original, Has.Member(preset));
 
                 InspectorHeaderButtonsHider.HideHelp = true;
-                Assert.That(Methods(listField), Has.No.Member(help));
-                Assert.That(Methods(listField), Has.Member(preset));
+                Assert.That(Methods(list), Has.No.Member(help));
+                Assert.That(Methods(list), Has.Member(preset));
 
                 InspectorHeaderButtonsHider.HidePreset = true;
-                Assert.That(Methods(listField), Has.No.Member(help));
-                Assert.That(Methods(listField), Has.No.Member(preset));
+                Assert.That(Methods(list), Has.No.Member(help));
+                Assert.That(Methods(list), Has.No.Member(preset));
+
+                if (GetHeaderItemsMethod != null)
+                {
+                    // Unity 7000.0.0a23 creates a list for each inspected type the first time it draws one.
+                    var later = HeaderItems(typeof(UnityEngine.Camera));
+                    typeof(InspectorHeaderButtonsHider).GetMethod("Poll", AnyStatic).Invoke(null, null);
+                    Assert.That(Methods(later), Has.No.Member(help).And.No.Member(preset),
+                        "A header list created after hiding must lose the hidden buttons on the next update.");
+                }
 
                 InspectorHeaderButtonsHider.HideHelp = false;
-                Assert.That(Methods(listField), Has.Member(help));
-                Assert.That(Methods(listField), Has.No.Member(preset));
+                Assert.That(Methods(list), Has.Member(help));
+                Assert.That(Methods(list), Has.No.Member(preset));
 
                 InspectorHeaderButtonsHider.HidePreset = false;
-                Assert.That(Methods(listField), Is.EqualTo(original), "Restored buttons must keep Unity's order.");
+                Assert.That(Methods(list), Is.EqualTo(original), "Restored buttons must keep Unity's order.");
             }
             finally
             {
@@ -274,11 +283,40 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
             }
         }
 
-        static System.Collections.Generic.List<MethodInfo> Methods(FieldInfo listField)
+        static readonly MethodInfo GetHeaderItemsMethod = typeof(EditorGUIUtility).GetMethod(
+            "GetEditorHeaderItems", AnyStatic, null, new[] { typeof(Type) }, null);
+
+        static System.Collections.IList HeaderItems(Type inspectedType)
+        {
+            if (GetHeaderItemsMethod != null)
+                return (System.Collections.IList)GetHeaderItemsMethod.Invoke(null, new object[] { inspectedType });
+
+            // Earlier Editors fill one shared list while drawing the first Inspector header after a reload.
+            var list = typeof(EditorGUIUtility).GetField("s_EditorHeaderItemsMethods", AnyStatic)?.GetValue(null);
+            Assume.That(list, Is.Not.Null, "Unity has not drawn an Inspector header since the last reload.");
+            return (System.Collections.IList)list;
+        }
+
+        static System.Collections.Generic.List<MethodInfo> Methods(System.Collections.IList list)
         {
             var result = new System.Collections.Generic.List<MethodInfo>();
-            foreach (Delegate callback in (System.Collections.IList)listField.GetValue(null))
-                result.Add(callback.Method);
+            foreach (Delegate callback in list)
+            {
+                // Unity 7000.0.0a23 wraps older header item signatures in a closure that keeps the original delegate.
+                Delegate original = null;
+                if (callback.Target != null)
+                {
+                    foreach (var field in callback.Target.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                    {
+                        if (field.GetValue(callback.Target) is Delegate inner)
+                        {
+                            original = inner;
+                            break;
+                        }
+                    }
+                }
+                result.Add((original ?? callback).Method);
+            }
             return result;
         }
 
@@ -290,13 +328,6 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
                 if (type != null) return type.GetMethod("DrawPresetButton", AnyStatic);
             }
             return null;
-        }
-
-        static void EnsureHeaderItemsFilled(FieldInfo listField)
-        {
-            // Unity fills the list while drawing the first Inspector header after a reload.
-            Assume.That(listField.GetValue(null), Is.Not.Null,
-                "Unity has not drawn an Inspector header since the last reload.");
         }
 
         static object BuildMainWindowTitle()
