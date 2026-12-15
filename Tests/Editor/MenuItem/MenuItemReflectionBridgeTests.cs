@@ -678,6 +678,10 @@ namespace MinimalEditor.Tests.Editor.MenuItem
 
     // Commands the move tests look up by their MenuItem attributes. The heading is removed as
     // soon as code loads, so it only exists in the menu bar while a test adds it back.
+#if UNITY_6000_5_OR_NEWER
+    // The move tests set the counter and the guard themselves before they use them.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     static partial class MenuItemMoveTestCommands
     {
         internal const string Root = "Minimal Editor Move Test";

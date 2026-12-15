@@ -166,7 +166,9 @@ namespace MinimalEditor.Tests.Editor.Console
             if (title != null)
             {
                 var callback = Bind<Action<ApplicationTitleDescriptor>>(title, "OnUpdateMainWindowTitle");
+#pragma warning disable CS0618 // The benchmark needs a descriptor of its own to time the callback.
                 var descriptor = new ApplicationTitleDescriptor("Benchmark", Application.unityVersion, "", "", false);
+#pragma warning restore CS0618
                 Measure(report, "title/update-callback", () => callback(descriptor));
             }
 #endif

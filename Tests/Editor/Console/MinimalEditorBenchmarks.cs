@@ -12,6 +12,10 @@ using UnityEngine;
 namespace MinimalEditor.Tests.Editor.Console
 {
     // Invoked explicitly through the Editor. Benchmarks never clear the live Console or save preferences.
+#if UNITY_6000_5_OR_NEWER
+    // The sink only holds the last measured value, so nothing needs resetting between Play Mode sessions.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static partial class MinimalEditorBenchmarks
     {
         const BindingFlags Static = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
