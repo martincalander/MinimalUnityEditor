@@ -209,7 +209,20 @@ namespace MinimalEditor.Tests.Editor.Console
             Measure(report, "console/optional-toolbar-cached", () => { available(); });
         }
 
-        static Type Find(string name) => AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType(name, false)).FirstOrDefault(t => t != null);
+        static Type Find(string name)
+        {
+#if UNITY_6000_5_OR_NEWER
+            var assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+#endif
+            foreach (var assembly in assemblies)
+            {
+                var type = assembly.GetType(name, false);
+                if (type != null) return type;
+            }
+            return null;
+        }
         static T Bind<T>(Type type, string method) where T : Delegate =>
             (T)Delegate.CreateDelegate(typeof(T), type.GetMethod(method, Static));
 

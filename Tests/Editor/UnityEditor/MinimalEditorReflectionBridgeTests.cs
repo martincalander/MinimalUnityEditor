@@ -322,7 +322,12 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
 
         static MethodInfo FindPresetButton()
         {
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+#if UNITY_6000_5_OR_NEWER
+            var assemblies = UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+#endif
+            foreach (var assembly in assemblies)
             {
                 var type = assembly.GetType("UnityEditor.Presets.PresetSelector", false);
                 if (type != null) return type.GetMethod("DrawPresetButton", AnyStatic);
