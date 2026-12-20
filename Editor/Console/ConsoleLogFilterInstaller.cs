@@ -48,6 +48,9 @@ namespace MinimalEditor.Console.Editor
             modeName.IndexOf("Fatal", StringComparison.OrdinalIgnoreCase) >= 0);
         private static readonly int s_logModeMask = BuildModeMask(modeName =>
             modeName.IndexOf("Log", StringComparison.OrdinalIgnoreCase) >= 0);
+        // LogEntries.Clear keeps sticky rows such as compile errors, so a rewrite must leave them in place.
+        private static readonly int s_stickyModeMask = BuildModeMask(modeName =>
+            modeName.IndexOf("Sticky", StringComparison.OrdinalIgnoreCase) >= 0);
 
         private static double s_nextSyncTime;
         private static double s_nextConsoleRescanTime;
@@ -396,6 +399,7 @@ namespace MinimalEditor.Console.Editor
         private static bool IsWarningMode(int mode) => (mode & s_warningModeMask) != 0;
         private static bool IsErrorMode(int mode) => (mode & s_errorModeMask) != 0;
         private static bool IsLogMode(int mode) => (mode & s_logModeMask) != 0;
+        private static bool IsStickyMode(int mode) => (mode & s_stickyModeMask) != 0;
 
         private static void TryApplyFiltersToCurrentConsoleEntriesIfNeeded()
         {

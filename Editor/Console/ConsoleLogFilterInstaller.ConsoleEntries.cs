@@ -245,6 +245,9 @@ namespace MinimalEditor.Console.Editor
 
                     var entryMessage = ReadLogEntryMessage(entry);
                     var entryMode = ReadLogEntryMode(entry);
+                    // Clear keeps sticky rows, so copying them would duplicate them.
+                    if (IsStickyMode(entryMode))
+                        continue;
                     if (canSuppressByRule && s_activeFilteringLogHandler.ShouldSuppressMode(entryMode, entryMessage))
                     {
                         removedCount++;
@@ -303,6 +306,11 @@ namespace MinimalEditor.Console.Editor
                 if (entries.GetTotalCount() != snapshotCount || entries.GetChangeVersion() != snapshotVersion)
                 {
                     message = "Console entries changed during the scan. Current logs were preserved.";
+                    return false;
+                }
+                if (s_stickyModeMask == 0)
+                {
+                    message = "Could not identify Console rows that survive clearing. Current logs were preserved.";
                     return false;
                 }
 

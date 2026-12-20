@@ -75,6 +75,9 @@ All notable changes to this package are documented in this file.
 
 ### Fixed
 
+- Stop Hidden Log Filters from duplicating compile errors and other sticky
+  Console rows each time they rewrite the Console. Unity keeps those rows when
+  the Console is cleared, so the rewrite now leaves them in place.
 - Keep semicolon-separated examples inside menu comment lines inactive, and
   ignore definitions with incomplete or mismatched surrounding quotes.
 - Resolve differently cased menu commands and submenus under standard roots

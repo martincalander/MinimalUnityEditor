@@ -543,6 +543,21 @@ namespace MinimalEditor.Tests.Editor.Console
             Assert.That(reader(fixture), Is.EqualTo((int)LogType.Warning));
         }
 
+        [Test]
+        public void ConsoleRescan_LeavesStickyRowsToClearInsteadOfDuplicatingThem()
+        {
+            ApplyWithActiveRule();
+            var compileError = CreateEntry("ScriptCompileError, StickyError", "compile error");
+            var entries = new MemoryConsoleEntries(compileError, CreateEntry("ScriptingWarning", "ignore me"),
+                CreateEntry("ScriptingLog", "keep me")) { KeptByClear = compileError };
+
+            Assert.That(ConsoleLogFilterInstaller.TryApplyFiltersToConsoleEntries(entries, true, out var removed, out var error), Is.True, error);
+            Assert.That(removed, Is.True);
+            Assert.That(entries.Rows.Count, Is.EqualTo(2));
+            Assert.That(entries.Rows[0], Is.SameAs(compileError));
+            Assert.That(entries.AddCount, Is.EqualTo(1));
+        }
+
         private sealed class EnumModeFixture { public LogType Mode; }
 
         private static object CreateEntry(string mode, string message)
@@ -570,6 +585,7 @@ namespace MinimalEditor.Tests.Editor.Console
             internal Action AfterRead;
             internal int ReadCount;
             internal int? Version;
+            internal object KeptByClear;
 
             internal MemoryConsoleEntries(params object[] rows) => Rows = new List<object>(rows);
             internal override int? GetChangeVersion() => Version;
@@ -606,7 +622,7 @@ namespace MinimalEditor.Tests.Editor.Console
             internal override void Clear()
             {
                 ClearCount++;
-                Rows.Clear();
+                Rows.RemoveAll(row => row != KeptByClear);
             }
 
             internal override void Add(object entry)
