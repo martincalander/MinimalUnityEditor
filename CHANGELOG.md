@@ -75,6 +75,18 @@ All notable changes to this package are documented in this file.
 
 ### Fixed
 
+- Save edits made before Play Mode when an automated Editor is asked to quit
+  while playing. The quit now leaves Play Mode before it saves, and a save that
+  throws is reported and cancels the quit.
+- Keep the row of an installed Asset Store UPM package in Package Manager. It
+  is the only row for that package, so hiding it removed the package from
+  **In Project**.
+- Keep the current Menu Item settings when the shared settings file cannot be
+  read, and read it again later instead of falling back to defaults.
+- Follow a Menu Item module change made in another open Editor.
+- Redraw the status bar right after its extras are hidden or shown.
+- Report a filtered or collapsed Console as unreadable instead of throwing
+  during a log filter scan.
 - Stop Hidden Log Filters from duplicating compile errors and other sticky
   Console rows each time they rewrite the Console. Unity keeps those rows when
   the Console is cleared, so the rewrite now leaves them in place.

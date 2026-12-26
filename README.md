@@ -119,8 +119,8 @@ API overview.
 
 ## Third-Party Software
 
-The Package Manager and Project Folders modules share the package-owned,
-Editor-only Harmony builds selected for the current Editor runtime. See
+The Package Manager, Project Folders, and Unity Editor modules share the
+package-owned, Editor-only Harmony builds selected for the current Editor runtime. See
 [Third Party Notices](Third%20Party%20Notices.md).
 
 ## License

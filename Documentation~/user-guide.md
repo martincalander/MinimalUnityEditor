@@ -201,7 +201,8 @@ installed, because Addressables replaces AssetBundle names, and disabled
 otherwise. A choice made here is stored and wins over that default.
 
 These options and **Hide Debugger Button** use the bundled Harmony and patch
-the Editor only while they are enabled. If a Unity release changes the
+the Editor the first time they are enabled. After an option is switched off,
+its patch stays in place without effect until the next code reload. If a Unity release changes the
 internal method an option relies on, that option is shown disabled and its
 element is left alone.
 
@@ -218,7 +219,8 @@ With this option, a quit request saves every changed scene that already has a
 file, saves an open prefab that has changes, saves assets, and exits. Changes
 in a scene that was never saved to a file are dropped, with a warning in the
 Console. If something cannot be saved, the quit is cancelled and the Console
-lists it.
+lists it. A quit request during Play Mode first leaves Play Mode, so edits made
+before playing are saved and changes made while playing are not.
 
 The option starts enabled. It uses the bundled Harmony and patches Unity's
 quit request only in an Editor launched with `-automated`. It does nothing in
@@ -319,6 +321,8 @@ On Package Manager's **In Project** page, an Asset Store-backed row is hidden
 when its matching read-only UPM package already resolves outside the project's
 `Packages/` folder. A matching embedded package or submodule keeps its Asset
 Store row; that row's details toolbar receives **Go To Local Package** instead.
+A package installed from the Asset Store through UPM keeps its row, because it
+is the only one for that package.
 
 **Window > Package Management > Re-resolve All Packages** deletes
 `Packages/packages-lock.json` when present and asks Unity Package Manager to
@@ -347,8 +351,8 @@ the same behavior from code:
 - `MinimalEditor.Console.Editor.ConsoleHyperlinks`;
 - `MinimalEditor.MenuItem.Editor.MenuItemFeatureToggles` for menu hiding,
   bundles, custom definitions, and path inputs;
-- `MinimalEditor.Editor.EditorFeatureToggles` for the short title and status-bar
-  extras.
+- `MinimalEditor.Editor.EditorFeatureToggles` for the window title, status-bar,
+  Inspector, and automated quit options.
 
 Folder Icons has no public scripting API.
 

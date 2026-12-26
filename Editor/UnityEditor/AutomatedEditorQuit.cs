@@ -222,14 +222,28 @@ namespace MinimalEditor.Editor
         {
             EditorApplication.delayCall -= SaveAndExit;
 
-            // Scene changes made in Play Mode are not kept, so there is nothing to save.
-            if (!EditorApplication.isPlaying && !TrySaveOpenWork())
+            // Edits made before entering Play Mode are still unsaved. Leaving Play Mode brings them
+            // back, so stop it first and try again on a later update.
+            if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                s_exiting = false;
+                EditorApplication.isPlaying = false;
+                EditorApplication.delayCall += SaveAndExit;
                 return;
             }
 
-            ExitAction(0);
+            var saved = false;
+            try
+            {
+                saved = TrySaveOpenWork();
+            }
+            finally
+            {
+                if (!saved)
+                    s_exiting = false;
+            }
+
+            if (saved)
+                ExitAction(0);
         }
 
         static bool TrySaveOpenWork()
@@ -239,8 +253,11 @@ namespace MinimalEditor.Editor
             var stage = PrefabStageUtility.GetCurrentPrefabStage();
             if (stage != null && stage.scene.isDirty)
             {
-                PrefabUtility.SaveAsPrefabAsset(stage.prefabContentsRoot, stage.assetPath, out bool saved);
-                if (saved)
+                if (TrySave(() =>
+                    {
+                        PrefabUtility.SaveAsPrefabAsset(stage.prefabContentsRoot, stage.assetPath, out bool saved);
+                        return saved;
+                    }))
                     stage.ClearDirtiness();
                 else
                     failed.Add(stage.assetPath);
@@ -258,7 +275,7 @@ namespace MinimalEditor.Editor
                     continue;
                 }
 
-                if (!EditorSceneManager.SaveScene(scene))
+                if (!TrySave(() => EditorSceneManager.SaveScene(scene)))
                     failed.Add(scene.path);
             }
 
@@ -271,6 +288,21 @@ namespace MinimalEditor.Editor
 
             AssetDatabase.SaveAssets();
             return true;
+        }
+
+        // Unity throws for some targets, such as a prefab in a read-only package, instead of
+        // reporting a failed save.
+        static bool TrySave(Func<bool> save)
+        {
+            try
+            {
+                return save();
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                return false;
+            }
         }
 #else
         internal static bool IsSupported => false;

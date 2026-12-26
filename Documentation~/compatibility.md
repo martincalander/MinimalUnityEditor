@@ -171,9 +171,16 @@ for Console hyperlink `href` values.
 `MinimalEditor.MenuItem.Editor.MenuItemFeatureToggles` controls the menu module,
 bundle states, custom definitions, and programmatic path inputs.
 
-`MinimalEditor.Editor.EditorFeatureToggles` controls the short title and
-status-bar extras. Menu hiding is controlled only through
-`MenuItemFeatureToggles`.
+`MinimalEditor.Editor.EditorFeatureToggles` controls the options under
+**Preferences > Minimal Editor > Unity Editor**:
+
+- `ShortWindowTitle`
+- `HideStatusBarExtras` and `HideStatusBarDebugger`
+- `HideInspectorHelpButton`, `HideInspectorPresetButton`,
+  `HideInspectorAssetLabels`, and `HideAssetPostprocessors`
+- `QuitAutomatedEditor`
+
+Menu hiding is controlled only through `MenuItemFeatureToggles`.
 
 Persisted properties write the settings described below. Delegate and manual
 path inputs are session-only and need to be registered again after a domain
@@ -190,11 +197,11 @@ when upgrading from an earlier package identity.
 | `MINIMAL_EDITOR_DISABLE_PACKAGE_MANAGER` | Disables Unity 6 Package Manager refinements |
 | `MINIMAL_EDITOR_DISABLE_PROJECT_FOLDER_VISIBILITY` | Disables Project Folders |
 | `MINIMAL_EDITOR_DISABLE_FOLDER_ICONS` | Disables Folder Icons |
-| `MINIMAL_EDITOR_DISABLE_UNITY_EDITOR` | Disables short title and status-bar features |
+| `MINIMAL_EDITOR_DISABLE_UNITY_EDITOR` | Disables every option under **Preferences > Minimal Editor > Unity Editor** |
 
 Module symbols are independent. `MINIMAL_EDITOR_DISABLE_UNITY_EDITOR` leaves
-Menu Item available, and `MINIMAL_EDITOR_DISABLE_MENU_ITEM` leaves the short
-title and status-bar features available.
+Menu Item available, and `MINIMAL_EDITOR_DISABLE_MENU_ITEM` leaves the title,
+status-bar, Inspector, and automated quit options available.
 
 ## Persisted Settings
 
@@ -204,6 +211,12 @@ title and status-bar features available.
 | Menu Item | `MinimalEditor/MenuItemSettings.json` in the Unity preferences folder |
 | Short title | EditorPrefs key `MinimalEditor.Editor.WindowTitleShortener.Enabled` |
 | Status-bar extras | EditorPrefs key `MinimalEditor.Editor.StatusBarExtrasHider.Enabled` |
+| Debugger button | EditorPrefs key `MinimalEditor.Editor.StatusBarDebuggerHider.Enabled` |
+| Inspector help button | EditorPrefs key `MinimalEditor.Editor.InspectorHelpButtonHider.Enabled` |
+| Inspector preset button | EditorPrefs key `MinimalEditor.Editor.InspectorPresetButtonHider.Enabled` |
+| Asset labels | EditorPrefs key `MinimalEditor.Editor.InspectorAssetLabelsHider.Enabled` |
+| Asset PostProcessors | EditorPrefs key `MinimalEditor.Editor.AssetPostprocessorsHider.Enabled` |
+| Automated Editor quit | EditorPrefs key `MinimalEditor.Editor.AutomatedEditorQuit.Enabled` |
 | Folder Icons | EditorPrefs keys `MinimalEditor.FolderIcons.Enabled` and `MinimalEditor.FolderIcons.Style` |
 | Project Folders | EditorPrefs key `com.martincalander.minimaleditor.projectfoldervisibility.settings.` plus the hash of `Application.dataPath` |
 
@@ -221,10 +234,10 @@ replace that entry with `com.martincalander.minimaleditor`.
 
 ## Third-Party Binary
 
-The Package Manager and Project Folders assemblies share package-owned,
-Editor-only Harmony builds:
+The Package Manager, Project Folders, and Unity Editor assemblies share
+package-owned, Editor-only Harmony builds:
 
-- Unity 6 uses the existing Harmony `2.4.1` Mono build in
+- Editors before Unity 7 use the existing Harmony `2.4.1` Mono build in
   `ThirdParty/MinimalEditor.Harmony.dll`.
 - Unity 7 and newer use Harmony `2.4.2` for CoreCLR in
   `ThirdParty/CoreCLR/MinimalEditor.Harmony.dll`.
@@ -236,3 +249,9 @@ is included for Project Folders. The Package Manager list refresh
 supports both the legacy parameterless rebuild and the newer `Rebuild(bool)`
 entry point. No shared Harmony UPM dependency is required. See
 [Third Party Notices](../Third%20Party%20Notices.md).
+
+After a code reload, Unity 7 can log that an assembly load context was not
+unloaded. Harmony 2.4.2 hooks the runtime's JIT compiler the first time it
+patches a method and never removes that hook, so its code has to stay loaded.
+Do not release it by removing Harmony's `AssemblyResolve` handlers: the next JIT
+compilation then calls unloaded code and the Editor crashes.

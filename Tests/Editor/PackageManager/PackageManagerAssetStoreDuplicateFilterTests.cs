@@ -43,6 +43,16 @@ namespace MinimalEditor.Tests.Editor.PackageManager
         }
 
         [Test]
+        public void ShouldHideAssetStoreDuplicate_InstalledAssetStorePackage_KeepsItsOnlyRow()
+        {
+            var package = CreatePackage("com.vendor.tool", true);
+            package.versions.installed = new FakeVersion(new FakeAsset[0]);
+
+            Assert.That(PackageManagerAssetStoreDuplicateFilter.ShouldHideAssetStoreDuplicate(
+                package, _ => ResolvePath("Library/PackageCache/com.vendor.tool@abc123"), ProjectRoot), Is.False);
+        }
+
+        [Test]
         public void ShouldHideAssetStoreDuplicate_RegisteredPackageResolverThrows_ReturnsFalse()
         {
             var package = CreatePackage("com.vendor.tool", true);
@@ -176,6 +186,7 @@ namespace MinimalEditor.Tests.Editor.PackageManager
                 primary = imported;
             }
 
+            public FakeVersion installed { get; set; }
             public FakeVersion imported { get; }
             public FakeVersion primary { get; }
             public FakeVersion suggestedUpdate => null;

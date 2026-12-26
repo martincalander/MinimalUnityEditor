@@ -17,6 +17,7 @@ namespace MinimalEditor.PackageManager.Editor
         internal const string PackageNamePropertyName = "name";
         internal const string PackageProductPropertyName = "product";
         internal const string PackageVersionsPropertyName = "versions";
+        internal const string VersionListInstalledPropertyName = "installed";
         internal const string VersionListImportedPropertyName = "imported";
         internal const string VersionListPrimaryPropertyName = "primary";
         internal const string VersionListImportAvailablePropertyName = "importAvailable";
@@ -69,6 +70,12 @@ namespace MinimalEditor.PackageManager.Editor
             string projectRoot)
         {
             if (package == null || !IsAssetStoreBacked(package))
+                return false;
+
+            // A package installed from the Asset Store through UPM has a product too, and this is
+            // its only row. A duplicate row lists imported assets and has no installed version.
+            object versions = GetMemberValue(package, PackageVersionsPropertyName);
+            if (versions != null && GetMemberValue(versions, VersionListInstalledPropertyName) != null)
                 return false;
 
             bool foundReadOnlyRegisteredPackage = false;

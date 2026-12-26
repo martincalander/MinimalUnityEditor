@@ -1,7 +1,11 @@
 using System;
+using System.Collections;
 using NUnit.Framework;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using MinimalEditor.Editor;
 
 namespace MinimalEditor.Tests.Editor.UnityEditor
@@ -102,6 +106,54 @@ namespace MinimalEditor.Tests.Editor.UnityEditor
             }
 
             Assert.That(AutomatedEditorQuit.IsQuitPending, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator QuitRequest_InPlayMode_SavesEditsMadeBeforePlaying()
+        {
+            const string scenePath = "Assets/AutomatedEditorQuitTests.unity";
+            const string editedName = "EditedBeforePlayMode";
+            var previousExit = AutomatedEditorQuit.ExitAction;
+            var previousOptionsEnabled = EditorSettings.enterPlayModeOptionsEnabled;
+            var previousOptions = EditorSettings.enterPlayModeOptions;
+            int? exitCode = null;
+            var exitedWhilePlaying = false;
+            try
+            {
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                AutomatedEditorQuit.ExitAction = code =>
+                {
+                    exitCode = code;
+                    exitedWhilePlaying = EditorApplication.isPlaying;
+                };
+
+                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                Assert.That(EditorSceneManager.SaveScene(scene, scenePath), Is.True);
+                new GameObject(editedName);
+                EditorSceneManager.MarkSceneDirty(scene);
+
+                yield return new EnterPlayMode(expectDomainReload: false);
+                bool result = true;
+                AutomatedEditorQuit.QuitRequestPrefix(ref result);
+                var deadline = EditorApplication.timeSinceStartup + 10;
+                while (exitCode == null && EditorApplication.timeSinceStartup < deadline)
+                    yield return null;
+
+                Assert.That(exitCode, Is.EqualTo(0));
+                Assert.That(exitedWhilePlaying, Is.False);
+                Assert.That(System.IO.File.ReadAllText(scenePath), Does.Contain(editedName));
+            }
+            finally
+            {
+                AutomatedEditorQuit.CancelPendingQuit();
+                AutomatedEditorQuit.ExitAction = previousExit;
+                EditorSettings.enterPlayModeOptions = previousOptions;
+                EditorSettings.enterPlayModeOptionsEnabled = previousOptionsEnabled;
+                if (!EditorApplication.isPlaying)
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                AssetDatabase.DeleteAsset(scenePath);
+            }
         }
 #endif
     }

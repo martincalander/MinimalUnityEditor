@@ -11,7 +11,9 @@ namespace MinimalEditor.MenuItem.Editor
 #endif
     internal static partial class MenuItemHider
     {
-        static bool s_active = MenuItemModuleSettings.ModuleEnabled;
+        // Whether the last apply ran with the module on. The setting itself is always read from
+        // MenuItemModuleSettings, because another open Editor can change it.
+        static bool s_appliedActive;
         static Func<bool> s_activeInput;
 
         static readonly List<string> s_manualMenuItemsToHide = new List<string>();
@@ -99,7 +101,7 @@ namespace MinimalEditor.MenuItem.Editor
 
         internal static bool Active
         {
-            get => s_active;
+            get => MenuItemModuleSettings.ModuleEnabled;
             set => SetActive(value);
         }
 
@@ -120,14 +122,12 @@ namespace MinimalEditor.MenuItem.Editor
             if (!MenuItemModuleSettings.IsSupportedInCurrentEditor)
             {
                 MenuItemModuleSettings.ModuleEnabled = active;
-                s_active = false;
                 LogUnsupportedVersionWarningIfNeeded();
                 return;
             }
 
-            if (s_active == active && MenuItemModuleSettings.ModuleEnabled == active) return;
+            if (s_appliedActive == active && MenuItemModuleSettings.ModuleEnabled == active) return;
 
-            s_active = active;
             MenuItemModuleSettings.ModuleEnabled = active;
             Apply();
         }
@@ -248,8 +248,9 @@ namespace MinimalEditor.MenuItem.Editor
             if (s_isApplying || s_failSafeMode || s_mutationSuppressed) return;
 
             var isActive = ResolveActiveState();
-            if (!isActive && !force) return;
+            if (!isActive && !force && !s_appliedActive) return;
 
+            s_appliedActive = isActive;
             s_isApplying = true;
             try
             {
@@ -512,7 +513,7 @@ namespace MinimalEditor.MenuItem.Editor
 
         static bool ResolveActiveState()
         {
-            if (s_activeInput == null) return s_active;
+            if (s_activeInput == null) return Active;
 
             try
             {
@@ -520,7 +521,7 @@ namespace MinimalEditor.MenuItem.Editor
             }
             catch
             {
-                return s_active;
+                return Active;
             }
         }
 

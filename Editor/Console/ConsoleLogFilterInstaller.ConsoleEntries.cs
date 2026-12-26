@@ -235,7 +235,11 @@ namespace MinimalEditor.Console.Editor
                 var entryCount = entries.BeginRead();
                 started = true;
                 if (entryCount != totalCount)
-                    throw new InvalidOperationException("Console rows are filtered, collapsed, or changed during the scan. Current logs were preserved.");
+                {
+                    // Common while the Console is searched or collapsed, so this is not an exception.
+                    message = "Console rows are filtered, collapsed, or changed during the scan. Current logs were preserved.";
+                    return false;
+                }
 
                 for (var i = 0; i < entryCount; i++)
                 {

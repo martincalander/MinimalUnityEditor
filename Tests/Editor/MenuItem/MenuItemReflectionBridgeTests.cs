@@ -6,6 +6,7 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace MinimalEditor.Tests.Editor.MenuItem
 {
@@ -293,6 +294,46 @@ namespace MinimalEditor.Tests.Editor.MenuItem
                 "MinimalEditor.MenuItem.Editor.MenuItemModuleSettings, MinimalEditor.MenuItem.Editor", true);
             return (IEnumerable<string>)RequireMethod(settings, "ParseDefinitionEntries", typeof(string))
                 .Invoke(null, new object[] { text });
+        }
+
+        [Test]
+        public void FailedSettingsLoad_KeepsTheLastSettings_AndReadsTheFileAgain()
+        {
+            var settings = Type.GetType(
+                "MinimalEditor.MenuItem.Editor.MenuItemModuleSettings, MinimalEditor.MenuItem.Editor", true);
+            var load = RequireMethod(settings, "Load", typeof(string), typeof(string));
+            var dataField = settings.GetField("s_data", AnyStatic);
+            var writeTimeField = settings.GetField("s_loadedWriteTimeUtc", AnyStatic);
+            var failedTimeField = settings.GetField("s_failedWriteTimeUtc", AnyStatic);
+            var text = dataField.FieldType.GetField("customDefinitionsText", AnyInstance);
+            object originalData = dataField.GetValue(null);
+            object originalWriteTime = writeTimeField.GetValue(null);
+            object originalFailedTime = failedTimeField.GetValue(null);
+            string path = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(path, "{\"customDefinitionsText\":\"keep\"}");
+                load.Invoke(null, new object[] { path, path + ".missing" });
+                Assert.That(text.GetValue(dataField.GetValue(null)), Is.EqualTo("keep"));
+
+                System.IO.File.WriteAllText(path, "{ not json");
+                System.IO.File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+                LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Failed to load settings"));
+                load.Invoke(null, new object[] { path, path + ".missing" });
+                load.Invoke(null, new object[] { path, path + ".missing" });
+                LogAssert.NoUnexpectedReceived();
+
+                Assert.That(text.GetValue(dataField.GetValue(null)), Is.EqualTo("keep"));
+                Assert.That(writeTimeField.GetValue(null), Is.Not.EqualTo(System.IO.File.GetLastWriteTimeUtc(path)),
+                    "A file that failed to load must still count as changed.");
+            }
+            finally
+            {
+                dataField.SetValue(null, originalData);
+                writeTimeField.SetValue(null, originalWriteTime);
+                failedTimeField.SetValue(null, originalFailedTime);
+                System.IO.File.Delete(path);
+            }
         }
 
         [Test]

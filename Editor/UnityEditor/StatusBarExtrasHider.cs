@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace MinimalEditor.Editor
@@ -129,6 +130,7 @@ namespace MinimalEditor.Editor
             var restoreLegacyOwnership = SessionState.GetBool(HiddenSessionKey, false) &&
                                          !SessionState.GetBool(ownershipVersionKey, false);
             var ownsHiddenBar = false;
+            var changed = false;
             foreach (var statusBar in statusBars)
             {
                 if (statusBar == null) continue;
@@ -147,12 +149,14 @@ namespace MinimalEditor.Editor
                         {
                             DrawExtraFeaturesField.SetValue(statusBar, false);
                             SessionState.SetBool(key, true);
+                            changed = true;
                         }
                     }
                     else if (SessionState.GetBool(key, false))
                     {
                         DrawExtraFeaturesField.SetValue(statusBar, true);
                         SessionState.EraseBool(key);
+                        changed = true;
                     }
                 }
                 catch
@@ -163,6 +167,10 @@ namespace MinimalEditor.Editor
             }
             SessionState.SetBool(ownershipVersionKey, true);
             SessionState.SetBool(HiddenSessionKey, ownsHiddenBar);
+
+            // The bar only reads the field while drawing.
+            if (changed)
+                InternalEditorUtility.RepaintAllViews();
         }
 
         static bool IsActive()

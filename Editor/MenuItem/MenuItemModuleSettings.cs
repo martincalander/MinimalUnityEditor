@@ -26,6 +26,7 @@ namespace MinimalEditor.MenuItem.Editor
         static readonly bool CurrentEditorSupported = !IsKnownUnsafeEditorVersion(Application.unityVersion);
         static MenuItemSettingsData s_data;
         static DateTime s_loadedWriteTimeUtc;
+        static DateTime? s_failedWriteTimeUtc;
         static double s_nextDiskCheck;
         const double DiskCheckInterval = 1.0;
         static string s_cachedDefinitionText;
@@ -311,24 +312,40 @@ namespace MinimalEditor.MenuItem.Editor
 
         static void Load()
         {
-            s_data = new MenuItemSettingsData();
+            Load(SettingsPath, LegacyProjectSettingsPath);
+        }
+
+        static void Load(string settingsPath, string legacyPath)
+        {
+            var writeTimeUtc = default(DateTime);
             try
             {
-                if (File.Exists(SettingsPath))
+                var data = new MenuItemSettingsData();
+                if (File.Exists(settingsPath))
                 {
-                    s_loadedWriteTimeUtc = File.GetLastWriteTimeUtc(SettingsPath);
-                    ReadInto(SettingsPath, s_data);
+                    // Taken before the read, so a save that lands in between is noticed later.
+                    writeTimeUtc = File.GetLastWriteTimeUtc(settingsPath);
+                    ReadInto(settingsPath, data);
+                    s_data = data;
+                    s_loadedWriteTimeUtc = writeTimeUtc;
+                    s_failedWriteTimeUtc = null;
                     return;
                 }
 
-                if (File.Exists(LegacyProjectSettingsPath))
-                {
-                    ReadInto(LegacyProjectSettingsPath, s_data);
+                var hasLegacySettings = File.Exists(legacyPath);
+                if (hasLegacySettings)
+                    ReadInto(legacyPath, data);
+                s_data = data;
+                if (hasLegacySettings)
                     Save();
-                }
             }
             catch (Exception e)
             {
+                // Keep the last settings that loaded and leave the file marked as changed, so the
+                // next check reads it again and a later save does not start from defaults.
+                s_data = s_data ?? new MenuItemSettingsData();
+                if (s_failedWriteTimeUtc == writeTimeUtc) return;
+                s_failedWriteTimeUtc = writeTimeUtc;
                 Debug.LogWarning("[MenuItemSettings] Failed to load settings: " + e.Message);
             }
         }

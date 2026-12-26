@@ -63,7 +63,8 @@ window is open after a code load, or when one first opens or gains focus.
 The duplicate filter hides an Asset Store-backed row only when the matching
 registered package is read-only and resolves outside the project `Packages/`
 folder. Local packages remain visible and should receive **Go To Local
-Package**.
+Package**. Packages installed from the Asset Store through UPM also remain
+visible.
 
 ## A Project Folder Is Still Visible
 
